@@ -1,0 +1,9 @@
+build/
+simbuild/
+*.xcodeproj/
+Payload/
+*.ipa
+*.log
+.DS_Store
+SkiHome/Info.plist
+SkiHome/SkiHome.entitlements

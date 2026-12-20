@@ -1,0 +1,55 @@
+name: SkiHome
+options:
+  bundleIdPrefix: com.skistudio
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    DEVELOPMENT_TEAM: ""
+targets:
+  SkiHome:
+    type: application
+    platform: iOS
+    sources:
+      - path: SkiHome
+    entitlements:
+      path: SkiHome/SkiHome.entitlements
+      properties:
+        com.apple.developer.homekit: true
+    info:
+      path: SkiHome/Info.plist
+      properties:
+        CFBundleDisplayName: Ski Home
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        NSHomeKitUsageDescription: Ski Home shows and controls the HomeKit and Matter devices in your Apple Home.
+        NSFaceIDUsageDescription: Ski Home checks it's you before unlocking doors or opening the garage.
+        NSLocalNetworkUsageDescription: Ski Home talks to your Home Assistant server on your Wi-Fi.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen:
+          UIColorName: LaunchColor
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skistudio.home
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    dependencies:
+      - sdk: HomeKit.framework
+    scheme: {}
