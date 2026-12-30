@@ -30,7 +30,7 @@ struct SkiHomeApp: App {
 }
 
 enum AppTab: String, Hashable {
-    case home, rooms, scenes, settings
+    case home, rooms, cameras, scenes, settings
 }
 
 struct OpenDevice: Identifiable {
@@ -59,6 +59,7 @@ struct RootView: View {
         TabView(selection: $router.tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
             Tab("Rooms", systemImage: "square.split.bottomrightquarter.fill", value: AppTab.rooms) { RoomsView() }
+            Tab("Cameras", systemImage: "video.fill", value: AppTab.cameras) { CamerasView() }
             Tab("Scenes", systemImage: "wand.and.stars", value: AppTab.scenes) { ScenesView() }
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView() }
         }

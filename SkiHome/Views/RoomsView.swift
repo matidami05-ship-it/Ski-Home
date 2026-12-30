@@ -24,7 +24,7 @@ struct RoomsView: View {
             .background { AmbientBackground(colors: []) }
             .navigationTitle("Rooms")
             .navigationDestination(for: String.self) { RoomView(roomID: $0) }
-            .refreshable { await hub.refreshAll() }
+            .refreshable { await hub.refreshFromPull() }
         }
     }
 }
@@ -98,6 +98,6 @@ struct RoomView: View {
         }
         .background { AmbientBackground(colors: devices.filter { $0.isActive && $0.kind == .light }.prefix(5).map(\.glow)) }
         .navigationTitle(room?.name ?? "Room")
-        .refreshable { await hub.refreshAll() }
+        .refreshable { await hub.refreshFromPull() }
     }
 }

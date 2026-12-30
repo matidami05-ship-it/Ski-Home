@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Where a device comes from
 
 enum Source: String, Codable, CaseIterable, Identifiable, Sendable {
-    case homekit, vesync, govee, lifx, homeassistant, demo
+    case homekit, vesync, govee, lifx, homeassistant, unifi, demo
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum Source: String, Codable, CaseIterable, Identifiable, Sendable {
         case .govee: return "Govee"
         case .lifx: return "LIFX"
         case .homeassistant: return "Home Assistant"
+        case .unifi: return "UniFi Protect"
         case .demo: return "Demo home"
         }
     }
@@ -32,6 +33,7 @@ enum Source: String, Codable, CaseIterable, Identifiable, Sendable {
         case .govee: return "Lights, light strips and plugs, using a free Govee API key"
         case .lifx: return "LIFX bulbs and strips, using a LIFX access token"
         case .homeassistant: return "Everything on your Home Assistant server"
+        case .unifi: return "Live view, events and recordings from your UniFi cameras"
         case .demo: return "Pretend devices, so you can look around first"
         }
     }
@@ -43,6 +45,7 @@ enum Source: String, Codable, CaseIterable, Identifiable, Sendable {
         case .govee: return "light.strip.2"
         case .lifx: return "lightbulb.fill"
         case .homeassistant: return "server.rack"
+        case .unifi: return "video.fill"
         case .demo: return "sparkles"
         }
     }

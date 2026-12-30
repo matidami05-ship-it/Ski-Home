@@ -11,12 +11,14 @@ One iPhone app for every smart device in the house, sorted by room.
 | Govee | Lights, strips, plugs | Free API key from the Govee Home app |
 | LIFX | Bulbs and strips | Personal access token from cloud.lifx.com |
 | Home Assistant | Everything on the server | Server address and a long-lived access token |
+| UniFi Protect | Cameras: live view, motion and smart-detection events, recordings | Console address, an API key, and a local Protect user for recordings (home Wi-Fi or VPN) |
 
 Cosori air fryers show up as connected but can't be controlled from here.
 
 ## What it does
 
 - Home screen with favorites, rooms, scenes and a quick summary (lights on, temperature, locks, power use, air)
+- Cameras tab: live view for Apple Home cameras (Aqara and others) and UniFi Protect; UniFi events with thumbnails and recorded clips you can play and share. HomeKit Secure Video recordings open in Apple's Home app, since Apple doesn't let other apps play them.
 - Brightness, warmth, color, fan and mist speed, modes, temperature dial, shades, locks, garage, alarms, live cameras
 - Scenes that mix devices from any service, plus the scenes from Apple Home and Home Assistant
 - Live power use from plugs that measure it

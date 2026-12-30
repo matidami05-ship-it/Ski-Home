@@ -11,6 +11,10 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     DEVELOPMENT_TEAM: ""
+packages:
+  VLCKit:
+    url: https://github.com/tylerjonesio/vlckit-spm
+    exactVersion: 3.6.0
 targets:
   SkiHome:
     type: application
@@ -32,7 +36,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         NSHomeKitUsageDescription: Ski Home shows and controls the HomeKit and Matter devices in your Apple Home.
         NSFaceIDUsageDescription: Ski Home checks it's you before unlocking doors or opening the garage.
-        NSLocalNetworkUsageDescription: Ski Home talks to your Home Assistant server on your Wi-Fi.
+        NSLocalNetworkUsageDescription: Ski Home talks to your UniFi console and Home Assistant server on your Wi-Fi.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UILaunchScreen:
@@ -59,6 +63,8 @@ targets:
     dependencies:
       - sdk: HomeKit.framework
       - target: SkiHomeWidgets
+      - package: VLCKit
+        product: VLCKitSPM
     scheme: {}
   SkiHomeWidgets:
     type: app-extension

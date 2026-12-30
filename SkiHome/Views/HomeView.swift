@@ -53,7 +53,7 @@ struct HomeView: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 32)
         }
-        .refreshable { await hub.refreshAll() }
+        .refreshable { await hub.refreshFromPull() }
     }
 
     private var waiting: some View {

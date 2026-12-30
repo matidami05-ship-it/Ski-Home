@@ -134,6 +134,7 @@ final class DeviceHub: ObservableObject {
         case .govee: return GoveeProvider()
         case .lifx: return LIFXProvider()
         case .homeassistant: return HomeAssistantProvider()
+        case .unifi: return UniFiProvider()
         case .demo: return DemoProvider()
         }
     }
@@ -165,6 +166,7 @@ final class DeviceHub: ObservableObject {
         case .vesync: VeSyncProvider.forget()
         case .govee: Keychain.set(nil, for: "govee.key")
         case .lifx: Keychain.set(nil, for: "lifx.token")
+        case .unifi: UniFiClient.forget()
         case .homeassistant:
             Keychain.set(nil, for: "ha.token")
             Keychain.set(nil, for: "ha.url")
@@ -200,6 +202,11 @@ final class DeviceHub: ObservableObject {
             }
             Task { await refresh(source) }
         }
+    }
+
+    /// Pull to refresh. SwiftUI cancels its own task when the screen redraws, so the refresh runs on its own and isn't cut off halfway.
+    func refreshFromPull() async {
+        await Task { await self.refreshAll() }.value
     }
 
     func refreshAll() async {

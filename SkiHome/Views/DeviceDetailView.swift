@@ -179,7 +179,8 @@ private struct MainControl: View {
             BigToggle(device: device) { hub.toggle(device) }
 
         case .camera:
-            CameraView(device: device)
+            LiveCameraView(device: device)
+            if device.source == .homekit { OpenHomeAppButton() }
 
         case .sensor, .security:
             StatusBadge(device: device)
@@ -324,6 +325,7 @@ private struct SecondaryControls: View {
     var body: some View {
         VStack(spacing: 22) {
             if device.kind == .light { lightColors }
+            if device.kind == .camera && device.source == .unifi { ProtectEventsView(device: device) }
             if device.modes.count > 1 {
                 VStack(spacing: 10) {
                     SectionTitle(text: "Mode")

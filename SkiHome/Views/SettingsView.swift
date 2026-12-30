@@ -170,10 +170,12 @@ struct ServiceSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var first = ""
     @State private var second = ""
+    @State private var third = ""
+    @State private var fourth = ""
     @State private var busy = false
     @State private var problem: String?
 
-    private var needsTwo: Bool { source == .vesync || source == .homeassistant }
+    private var needsTwo: Bool { source == .vesync || source == .homeassistant || source == .unifi }
     private var ready: Bool { !first.isEmpty && (!needsTwo || !second.isEmpty) && !busy }
 
     private var help: String {
@@ -181,6 +183,7 @@ struct ServiceSetupView: View {
         case .vesync: return "Use the same email and password as the VeSync app. If you signed up with Google or Apple, set a password in the VeSync app first."
         case .govee: return "In the Govee Home app: Profile › Settings › Apply for API Key. Govee emails you the key."
         case .lifx: return "Sign in at cloud.lifx.com/settings and create a personal access token."
+        case .unifi: return "Address: your UniFi console's IP, like 192.168.1.1. API key: in your console, Settings › Control Plane › Integrations › Create API Key. For events and recordings, also add a local user: Admins & Users › Add, choose \"Restrict to local access only\" and give it Protect access. Ski Home reaches the console on your home Wi-Fi or a VPN."
         case .homeassistant: return "Enter the address you open Home Assistant with, like homeassistant.local:8123. For the token: your profile › Security › Long-lived access tokens."
         default: return ""
         }
@@ -201,6 +204,11 @@ struct ServiceSetupView: View {
                         SecureField("Govee API key", text: $first)
                     case .lifx:
                         SecureField("LIFX access token", text: $first)
+                    case .unifi:
+                        TextField("Console address", text: $first).keyboardType(.URL)
+                        SecureField("API key", text: $second)
+                        TextField("Local username (for recordings)", text: $third).textContentType(.username)
+                        SecureField("Local password", text: $fourth).textContentType(.password)
                     case .homeassistant:
                         TextField("Address", text: $first).keyboardType(.URL)
                         SecureField("Long-lived access token", text: $second)
@@ -246,6 +254,9 @@ struct ServiceSetupView: View {
         case .vesync: VeSyncProvider.save(email: a, password: second)
         case .govee: Keychain.set(a, for: "govee.key")
         case .lifx: Keychain.set(a, for: "lifx.token")
+        case .unifi:
+            UniFiClient.save(host: a, apiKey: second.trimmingCharacters(in: .whitespacesAndNewlines),
+                             username: third.trimmingCharacters(in: .whitespacesAndNewlines), password: fourth)
         case .homeassistant:
             Keychain.set(HomeAssistantProvider.clean(a), for: "ha.url")
             Keychain.set(second.trimmingCharacters(in: .whitespacesAndNewlines), for: "ha.token")
