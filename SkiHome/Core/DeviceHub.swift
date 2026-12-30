@@ -84,7 +84,10 @@ final class DeviceHub: ObservableObject {
         }
     }
     @Published var scenes: [SkiScene] {
-        didSet { if !isDemoRun { Saved.store(scenes, "scenes") } }
+        didSet {
+            if !isDemoRun { Saved.store(scenes, "scenes") }
+            scheduleWidgetSnapshot()
+        }
     }
 
     private(set) var homeKit: HomeKitProvider?
@@ -96,6 +99,7 @@ final class DeviceHub: ObservableObject {
     /// Ignore old readings for a moment after a command, so switches don't flicker back.
     private var holdUntil: [String: Date] = [:]
     private var pollTask: Task<Void, Never>?
+    private var widgetTask: Task<Void, Never>?
     private let isDemoRun = ProcessInfo.processInfo.arguments.contains("-demo")
 
     private init() {
@@ -255,6 +259,18 @@ final class DeviceHub: ObservableObject {
         if list != devices { devices = list }
         let found = Source.allCases.flatMap { providers[$0]?.nativeScenes ?? [] }
         if found != nativeScenes { nativeScenes = found }
+        scheduleWidgetSnapshot()
+    }
+
+    /// Many changes arrive together, so wait a moment and update the widgets once.
+    private func scheduleWidgetSnapshot() {
+        guard !isDemoRun else { return }
+        widgetTask?.cancel()
+        widgetTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            self?.writeWidgetSnapshot()
+        }
     }
 
     // MARK: Lists for the screens
@@ -357,27 +373,39 @@ final class DeviceHub: ObservableObject {
     // MARK: Scenes
 
     func run(_ scene: SkiScene) {
-        Task {
-            runningScene = scene.id.uuidString
-            let failed = await runAll(scene.actions)
-            runningScene = nil
-            report(failed)
-        }
+        Task { await runNow(scene) }
     }
 
     func run(_ scene: NativeScene) {
-        guard let provider = providers[scene.source] else { return }
         Task {
-            runningScene = scene.id
             do {
-                try await provider.run(scene)
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                await refresh(scene.source)
+                try await runNow(scene)
             } catch {
                 toast = "\(scene.name): \(error.localizedDescription)"
             }
-            runningScene = nil
         }
+    }
+
+    /// Runs a scene and waits until every device has answered.
+    func runNow(_ scene: SkiScene) async {
+        runningScene = scene.id.uuidString
+        let failed = await runAll(scene.actions)
+        runningScene = nil
+        report(failed)
+    }
+
+    func runNow(_ scene: NativeScene) async throws {
+        guard let provider = providers[scene.source] else { throw AppError("\(scene.source.title) isn't connected.") }
+        runningScene = scene.id
+        defer { runningScene = nil }
+        try await provider.run(scene)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        await refresh(scene.source)
+    }
+
+    /// Sends a command and waits for the answer. Used by widgets.
+    func performNow(_ command: Command, deviceID: String) async -> Bool {
+        await perform(command, deviceID: deviceID, quiet: true)
     }
 
     /// Runs devices side by side, and each device's steps in order. Returns the names that failed.

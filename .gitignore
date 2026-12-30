@@ -7,3 +7,5 @@ Payload/
 .DS_Store
 SkiHome/Info.plist
 SkiHome/SkiHome.entitlements
+SkiHomeWidgets/Info.plist
+SkiHomeWidgets/SkiHomeWidgets.entitlements

@@ -17,10 +17,13 @@ targets:
     platform: iOS
     sources:
       - path: SkiHome
+      - path: Shared
     entitlements:
       path: SkiHome/SkiHome.entitlements
       properties:
         com.apple.developer.homekit: true
+        com.apple.security.application-groups:
+          - group.com.skistudio.home
     info:
       path: SkiHome/Info.plist
       properties:
@@ -45,6 +48,9 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.skistudio.home
+            CFBundleURLSchemes: [skihome]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.skistudio.home
@@ -52,4 +58,28 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
       - sdk: HomeKit.framework
+      - target: SkiHomeWidgets
     scheme: {}
+  SkiHomeWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SkiHomeWidgets
+      - path: Shared
+    entitlements:
+      path: SkiHomeWidgets/SkiHomeWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.skistudio.home
+    info:
+      path: SkiHomeWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Ski Home
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skistudio.home.widgets
+        SKIP_INSTALL: YES

@@ -6,6 +6,10 @@ struct SkiHomeApp: App {
     @StateObject private var router = Router()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        DeviceHub.connectWidgets()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -67,6 +71,13 @@ struct RootView: View {
                 .presentationSizing(.page)
         }
         .overlay(alignment: .top) { ToastView() }
+        // Widgets open a device with skihome://device?id=…
+        .onOpenURL { url in
+            guard url.scheme == "skihome", url.host == "device",
+                  let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value else { return }
+            router.tab = .home
+            router.device = OpenDevice(id: id)
+        }
     }
 }
 
