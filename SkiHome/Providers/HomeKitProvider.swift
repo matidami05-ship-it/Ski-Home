@@ -1,7 +1,7 @@
 import HomeKit
 
 /// Apple's short codes for HomeKit services and their settings.
-enum HAP: String {
+enum HAP: String, CaseIterable {
     // Settings
     case on = "25", brightness = "8", hue = "13", saturation = "2F", colorTemperature = "CE"
     case active = "B0", rotationSpeed = "29", swingMode = "B6"
@@ -157,15 +157,17 @@ final class HomeKitProvider: NSObject, DeviceProvider {
             let services = accessory.services.filter {
                 HAPService.from($0.serviceType) != nil || $0.serviceType == HMServiceTypeBattery
             }
+            // Only the settings Ski Home shows, one at a time, so a plug behind the home hub
+            // isn't flooded with requests just as you tap it.
+            let used = Set(HAP.allCases.map(\.uuid))
+            let wanted = services.flatMap(\.characteristics).filter { used.contains($0.characteristicType.uppercased()) }
             Task {
-                for service in services {
-                    for characteristic in service.characteristics {
-                        let properties = characteristic.properties
-                        if properties.contains(HMCharacteristicPropertyReadable) { try? await characteristic.readValue() }
-                        if properties.contains(HMCharacteristicPropertySupportsEventNotification) {
-                            try? await characteristic.enableNotification(true)
-                        }
+                for characteristic in wanted {
+                    let properties = characteristic.properties
+                    if properties.contains(HMCharacteristicPropertySupportsEventNotification) && !characteristic.isNotificationEnabled {
+                        try? await characteristic.enableNotification(true)
                     }
+                    if properties.contains(HMCharacteristicPropertyReadable) { try? await characteristic.readValue() }
                 }
                 changed()
             }
@@ -375,12 +377,43 @@ final class HomeKitProvider: NSObject, DeviceProvider {
         if let high = metadata?.maximumValue?.doubleValue { result = min(result, high) }
         let isDecimal = metadata?.format == HMCharacteristicMetadataFormatFloat
         let number: NSNumber = isDecimal ? NSNumber(value: result) : NSNumber(value: Int(result.rounded()))
-        try await characteristic.writeValue(number)
+        try await send(number, to: characteristic)
+    }
+
+    /// Writes a value, trying again once if the accessory missed it, the way Apple's Home app does.
+    private func send(_ value: NSNumber, to characteristic: HMCharacteristic) async throws {
+        do {
+            try await characteristic.writeValue(value)
+        } catch {
+            guard Self.isMissed(error) else { throw Self.explain(error) }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            do {
+                try await characteristic.writeValue(value)
+            } catch {
+                changed()
+                throw Self.explain(error)
+            }
+        }
+    }
+
+    private static func isMissed(_ error: Error) -> Bool {
+        guard let error = error as? HMError else { return false }
+        switch error.code {
+        case .readWriteFailure, .communicationFailure, .timedOutWaitingForAccessory, .accessoryIsBusy, .accessoryNotReachable, .operationTimedOut:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func explain(_ error: Error) -> Error {
+        guard isMissed(error) else { return error }
+        return AppError("It didn't answer. If it doesn't work in Apple's Home app either, unplug it for 10 seconds or restart your home hub.")
     }
 
     private func writePower(_ service: HMService, _ on: Bool) async throws {
         if let characteristic = find(service, .on) {
-            try await characteristic.writeValue(NSNumber(value: on))
+            try await send(NSNumber(value: on), to: characteristic)
         } else {
             try await write(service, .active, on ? 1 : 0)
         }
@@ -530,8 +563,9 @@ extension HomeKitProvider: HMHomeManagerDelegate, HMHomeDelegate, HMAccessoryDel
 
     nonisolated func accessoryDidUpdateReachability(_ accessory: HMAccessory) {
         let id = accessory.uniqueIdentifier
+        let reachable = accessory.isReachable
         Task { @MainActor in
-            self.watched.remove(id)
+            if reachable { self.watched.remove(id) }
             self.changed()
         }
     }
