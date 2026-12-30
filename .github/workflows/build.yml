@@ -281,6 +281,9 @@ jobs:
 
   # Pictures of the app running on its demo home, so the design can be checked without a phone.
   screenshots:
+    # Waits for the build, so the two never compete for an Xcode 27 machine.
+    needs: build
+    if: always()
     runs-on: xcode-27
     timeout-minutes: 40
     continue-on-error: true
