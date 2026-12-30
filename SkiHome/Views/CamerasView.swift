@@ -145,17 +145,19 @@ private struct HomeKitSnapshot: UIViewRepresentable {
 /// Picks the right live player for where the camera comes from.
 struct LiveCameraView: View {
     let device: Device
+    var muted = true
 
     var body: some View {
         switch device.source {
-        case .unifi: UniFiLiveView(cameraID: String(device.id.dropFirst(3)))
-        default: CameraView(device: device)
+        case .unifi: UniFiLiveView(cameraID: String(device.id.dropFirst(3)), muted: muted)
+        default: CameraView(device: device, muted: muted)
         }
     }
 }
 
 struct UniFiLiveView: View {
     let cameraID: String
+    var muted = true
     @State private var urls: [URL] = []
     @State private var problem: String?
     @State private var attempt = 0
@@ -164,7 +166,7 @@ struct UniFiLiveView: View {
         ZStack {
             Color.black
             if !urls.isEmpty && attempt < urls.count {
-                VLCSurface(url: urls[attempt]) { failed in
+                VLCSurface(url: urls[attempt], muted: muted) { failed in
                     if failed { attempt += 1 }
                 }
                 .id(attempt)
@@ -178,8 +180,6 @@ struct UniFiLiveView: View {
                 .padding()
             }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .task { await load() }
         .accessibilityLabel("Live view")
     }
@@ -199,6 +199,7 @@ struct UniFiLiveView: View {
 /// VLC plays the RTSP streams UniFi cameras send, which Apple's own player can't.
 private struct VLCSurface: UIViewRepresentable {
     let url: URL
+    let muted: Bool
     let finished: (_ failed: Bool) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(finished: finished) }
@@ -206,11 +207,13 @@ private struct VLCSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.backgroundColor = .black
-        context.coordinator.start(url, in: view)
+        context.coordinator.start(url, in: view, muted: muted)
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {}
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.player.audio?.isMuted = muted
+    }
 
     static func dismantleUIView(_ view: UIView, coordinator: Coordinator) { coordinator.stop() }
 
@@ -221,12 +224,12 @@ private struct VLCSurface: UIViewRepresentable {
 
         init(finished: @escaping (Bool) -> Void) { self.finished = finished }
 
-        func start(_ url: URL, in view: UIView) {
+        func start(_ url: URL, in view: UIView, muted: Bool) {
             let media = VLCMedia(url: url)
             media.addOptions(["network-caching": 400, "rtsp-tcp": true, "clock-jitter": 0, "clock-synchro": 0])
             player.media = media
             player.drawable = view
-            player.audio?.isMuted = true
+            player.audio?.isMuted = muted
             player.play()
             // If no picture arrives in 8 seconds, try the other stream address.
             watchdog = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
@@ -462,7 +465,7 @@ struct OpenHomeAppButton: View {
                 if !opened { hub.toast = "Open Apple's Home app to watch this camera's recordings." }
             }
         } label: {
-            Label("Recordings in the Home app", systemImage: "play.rectangle.on.rectangle")
+            Label("iCloud recordings (opens Apple Home)", systemImage: "play.rectangle.on.rectangle")
                 .font(.headline)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)

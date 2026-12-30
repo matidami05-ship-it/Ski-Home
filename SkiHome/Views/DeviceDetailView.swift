@@ -179,7 +179,7 @@ private struct MainControl: View {
             BigToggle(device: device) { hub.toggle(device) }
 
         case .camera:
-            LiveCameraView(device: device)
+            CameraPlayerShell(device: device)
             if device.source == .homekit { OpenHomeAppButton() }
 
         case .sensor, .security:

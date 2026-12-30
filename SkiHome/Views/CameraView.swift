@@ -4,6 +4,7 @@ import SwiftUI
 /// Live picture from an Apple Home camera.
 struct CameraView: View {
     let device: Device
+    var muted = true
     @EnvironmentObject private var hub: DeviceHub
     @StateObject private var player = CameraPlayer()
 
@@ -20,14 +21,16 @@ struct CameraView: View {
                 .padding()
             }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .onAppear { start() }
         .onDisappear { player.stop() }
+        .onChange(of: muted) { player.setMuted(muted) }
         .accessibilityLabel("Live view from \(device.name)")
     }
 
-    private func start() { player.start(hub.homeKit?.camera(for: device)) }
+    private func start() {
+        player.muted = muted
+        player.start(hub.homeKit?.camera(for: device))
+    }
 }
 
 @MainActor
@@ -36,6 +39,13 @@ final class CameraPlayer: NSObject, ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var problem: String?
     private var control: HMCameraStreamControl?
+    var muted = true
+
+    /// Sound from the camera's microphone, if it has one.
+    func setMuted(_ value: Bool) {
+        muted = value
+        control?.cameraStream?.updateAudioStreamSetting(value ? .muted : .incomingAudioAllowed) { _ in }
+    }
 
     func start(_ profile: HMCameraProfile?) {
         problem = nil
@@ -59,6 +69,7 @@ final class CameraPlayer: NSObject, ObservableObject {
     private func began() {
         source = control?.cameraStream
         loading = false
+        setMuted(muted)
     }
 
     private func ended(_ message: String?) {
