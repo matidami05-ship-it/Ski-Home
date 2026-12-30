@@ -291,7 +291,8 @@ jobs:
   screenshots:
     # Waits for the build, so the two never compete for an Xcode 27 machine.
     needs: build
-    if: always()
+    # Only after a successful build, so a failed one can't leave this waiting in the queue.
+    if: needs.build.result == 'success'
     runs-on: xcode-27
     timeout-minutes: 40
     continue-on-error: true
