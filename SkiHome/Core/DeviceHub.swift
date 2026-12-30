@@ -96,6 +96,8 @@ final class DeviceHub: ObservableObject {
     private var lastPoll: [Source: Date] = [:]
     private var refreshing: Set<Source> = []
     private var refreshAgain: Set<Source> = []
+    /// Checks in a row that failed. One bad answer doesn't make a service look disconnected.
+    private var failures: [Source: Int] = [:]
     /// Ignore old readings for a moment after a command, so switches don't flicker back.
     private var holdUntil: [String: Date] = [:]
     private var pollTask: Task<Void, Never>?
@@ -157,6 +159,7 @@ final class DeviceHub: ObservableObject {
         providers[source] = nil
         raw[source] = nil
         links[source] = nil
+        failures[source] = nil
         if source == .homekit { homeKit = nil }
         switch source {
         case .vesync: VeSyncProvider.forget()
@@ -200,11 +203,16 @@ final class DeviceHub: ObservableObject {
     }
 
     func refreshAll() async {
-        await withTaskGroup(of: Void.self) { group in
-            for source in prefs.connected {
-                group.addTask { await self.refresh(source) }
+        // Its own task, so a pull-to-refresh that iOS ends early can't cancel the requests halfway.
+        let sources = prefs.connected
+        let work = Task {
+            await withTaskGroup(of: Void.self) { group in
+                for source in sources {
+                    group.addTask { await self.refresh(source) }
+                }
             }
         }
+        await work.value
     }
 
     /// `again` asks for one more check if one is already running, because something changed since it began.
@@ -230,9 +238,16 @@ final class DeviceHub: ObservableObject {
                 return device
             }
             links[source] = .ready
+            failures[source] = 0
+        } catch is CancellationError {
+            // Stopped partway, not a failure. Leave everything as it was.
         } catch {
-            links[source] = .failed(error.localizedDescription)
-            if raw[source] != nil {
+            let count = (failures[source] ?? 0) + 1
+            failures[source] = count
+            // Keep showing the last good state through a brief hiccup. Only after
+            // three failed checks in a row (or on the very first connect) report it.
+            if raw[source] == nil || count >= 3 {
+                links[source] = .failed(error.localizedDescription)
                 raw[source] = raw[source]?.map { device in
                     var copy = device
                     copy.online = false

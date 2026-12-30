@@ -9,6 +9,17 @@ struct AppError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// The server said the sign-in or token isn't valid (web status 401 or 403).
+struct SignInRefused: LocalizedError {
+    var errorDescription: String? { "Sign-in was refused. Check the key or password in Settings." }
+}
+
+/// A short network problem that's worth trying again.
+struct TemporaryNetworkError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 // MARK: - Forgiving JSON
 
 struct JSON: @unchecked Sendable {
@@ -87,15 +98,17 @@ enum HTTP {
         do {
             result = try await session.data(for: request)
         } catch let error as URLError {
+            // A cancelled request isn't a connection problem, so don't report it as one.
+            if error.code == .cancelled { throw CancellationError() }
             if error.code == .notConnectedToInternet { throw AppError("Your iPhone isn't connected to the internet.") }
-            if error.code == .timedOut { throw AppError("\(url.host ?? "The service") took too long to answer.") }
-            throw AppError("Couldn't reach \(url.host ?? "the service").")
+            if error.code == .timedOut { throw TemporaryNetworkError(message: "\(url.host ?? "The service") took too long to answer.") }
+            throw TemporaryNetworkError(message: "Couldn't reach \(url.host ?? "the service").")
         }
         let status = (result.1 as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
         case 200..<300: return result.0
-        case 401, 403: throw AppError("Sign-in was refused. Check the key or password in Settings.")
-        case 429: throw AppError("Too many requests. The service will accept more in a minute.")
+        case 401, 403: throw SignInRefused()
+        case 429, 500..<600: throw TemporaryNetworkError(message: status == 429 ? "Too many requests. The service will accept more in a minute." : "\(url.host ?? "The service") is having trouble (error \(status)).")
         default: throw AppError("\(url.host ?? "The service") answered with error \(status).")
         }
     }

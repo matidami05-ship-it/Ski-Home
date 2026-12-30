@@ -239,18 +239,54 @@ final class VeSyncProvider: DeviceProvider {
         throw AppError("Couldn't sign in to VeSync.")
     }
 
-    /// Sends a request, signing in again once if the token has expired.
+    /// VeSync's "busy", "slow down" and server-error groups. These pass in a moment.
+    private static let temporaryCodes: Set<Int> = [
+        -11_003_000, -16_906_000, -11_100_000, -11_101_000, -11_102_000, -11_103_000,
+        -11_104_000, -11_105_000, -11_106_000, -11_107_000
+    ]
+
+    private static func group(_ code: Int) -> Int { abs(code) < 1000 ? code : code / 1000 * 1000 }
+
+    /// Sends a request. Signs in again once if VeSync rejects the session, and tries
+    /// again after a short pause when VeSync is busy or the network blips.
     private func call(_ path: String, _ makeBody: () -> [String: Any]) async throws -> JSON {
-        if session == nil { try await login() }
-        let usedToken = session?.token
-        var answer = try await HTTP.send("POST", baseURL + path, headers: headers, body: HTTP.body(makeBody()))
-        if let code = answer["code"].int, code / 1000 * 1000 == Self.codeTokenExpired {
-            if session?.token == usedToken { try await login() }
-            answer = try await HTTP.send("POST", baseURL + path, headers: headers, body: HTTP.body(makeBody()))
+        var retries = 0
+        var signedInAgain = false
+        while true {
+            if session == nil { try await login() }
+            let usedToken = session?.token
+            let answer: JSON
+            do {
+                answer = try await HTTP.send("POST", baseURL + path, headers: headers, body: HTTP.body(makeBody()))
+            } catch is SignInRefused where !signedInAgain {
+                signedInAgain = true
+                if session?.token == usedToken { try await login() }
+                continue
+            } catch is TemporaryNetworkError where retries < 2 {
+                retries += 1
+                try await pause(retries)
+                continue
+            }
+            let code = answer["code"].int ?? -1
+            if code == 0 { return answer }
+            let group = Self.group(code)
+            if group == Self.codeTokenExpired && !signedInAgain {
+                signedInAgain = true
+                if session?.token == usedToken { try await login() }
+                continue
+            }
+            if Self.temporaryCodes.contains(group) && retries < 2 {
+                retries += 1
+                try await pause(retries)
+                continue
+            }
+            throw explain(code, answer["msg"].string)
         }
-        let code = answer["code"].int ?? -1
-        guard code == 0 else { throw explain(code, answer["msg"].string) }
-        return answer
+    }
+
+    /// Waits a little longer on each try: about 1 second, then 2.
+    private func pause(_ attempt: Int) async throws {
+        try await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000 + UInt64.random(in: 0...300_000_000))
     }
 
     private func baseBody(_ method: String) -> [String: Any] {
@@ -328,11 +364,15 @@ final class VeSyncProvider: DeviceProvider {
         entries = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var list: [Device] = []
-        await withTaskGroup(of: Device.self) { group in
-            for entry in found {
-                group.addTask { await self.read(entry) }
+        // A few at a time, so VeSync doesn't see a burst of requests and push back.
+        for start in stride(from: 0, to: found.count, by: 3) {
+            let chunk = found[start..<min(start + 3, found.count)]
+            await withTaskGroup(of: Device.self) { group in
+                for entry in chunk {
+                    group.addTask { await self.read(entry) }
+                }
+                for await device in group { list.append(device) }
             }
-            for await device in group { list.append(device) }
         }
         return list.sorted { $0.name < $1.name }
     }
