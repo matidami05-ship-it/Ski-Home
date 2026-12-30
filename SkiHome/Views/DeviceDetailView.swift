@@ -4,6 +4,7 @@ struct DeviceDetailView: View {
     let deviceID: String
     @EnvironmentObject private var hub: DeviceHub
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var width
     @State private var renaming = false
     @State private var movingRoom = false
     @State private var newName = ""
@@ -13,20 +14,13 @@ struct DeviceDetailView: View {
         NavigationStack {
             ScrollView {
                 if let device = hub.device(deviceID) {
-                    VStack(spacing: 26) {
-                        title(device)
-                        if device.online {
-                            MainControl(device: device)
-                            SecondaryControls(device: device)
+                    Group {
+                        if width == .regular {
+                            wide(device)
                         } else {
-                            Text("This device isn't responding. Check that it has power and Wi-Fi.")
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(Theme.quiet)
-                                .padding(.vertical, 30)
+                            narrow(device)
                         }
-                        Readings(device: device)
                     }
-                    .frame(maxWidth: 520)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 22)
                     .padding(.bottom, 32)
@@ -60,6 +54,46 @@ struct DeviceDetailView: View {
             Button("Cancel", role: .cancel) {}
         }
         .presentationDragIndicator(.visible)
+    }
+
+    /// Closed phone: everything in one column.
+    private func narrow(_ device: Device) -> some View {
+        VStack(spacing: 26) {
+            title(device)
+            if device.online {
+                MainControl(device: device)
+                SecondaryControls(device: device)
+            } else {
+                offline
+            }
+            Readings(device: device)
+        }
+        .frame(maxWidth: 520)
+    }
+
+    /// Open iPhone Duo: the big control on the left, settings and readings on the right.
+    private func wide(_ device: Device) -> some View {
+        HStack(alignment: .top, spacing: 36) {
+            VStack(spacing: 26) {
+                title(device)
+                if device.online { MainControl(device: device) } else { offline }
+            }
+            .frame(maxWidth: .infinity)
+            VStack(spacing: 22) {
+                if device.online { SecondaryControls(device: device) }
+                Readings(device: device)
+            }
+            .frame(maxWidth: 460)
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: 1000)
+    }
+
+    private var offline: some View {
+        Text("This device isn't responding. Check that it has power and Wi-Fi.")
+            .multilineTextAlignment(.center)
+            .foregroundStyle(Theme.quiet)
+            .padding(.vertical, 30)
     }
 
     private func title(_ device: Device) -> some View {

@@ -60,10 +60,24 @@ struct RootView: View {
         }
         // Tabs along the bottom when the phone is closed, a sidebar when it's open.
         .tabViewStyle(.sidebarAdaptable)
+        .sidebarOnWideScreens()
         .sheet(item: $router.device) { open in
             DeviceDetailView(deviceID: open.id)
+                // A big sheet on the open iPhone Duo instead of a small card in the middle.
+                .presentationSizing(.page)
         }
         .overlay(alignment: .top) { ToastView() }
+    }
+}
+
+extension View {
+    /// Shows the tabs as a sidebar when iPhone Duo is open. Closed, they stay along the bottom.
+    @ViewBuilder func sidebarOnWideScreens() -> some View {
+        if #available(iOS 27, *) {
+            defaultTabBarPlacement(.sidebar)
+        } else {
+            self
+        }
     }
 }
 
