@@ -51,6 +51,8 @@ struct Preferences: Codable {
     var names: [String: String] = [:]
     var rooms: [String: String] = [:]
     var faceIDForDoors = true
+    /// Icons picked in Ski Home. Optional so settings saved by older versions still load.
+    var icons: [String: String]?
 }
 
 struct RoomGroup: Identifiable {
@@ -79,13 +81,19 @@ final class DeviceHub: ObservableObject {
     @Published var toast: String?
     @Published var prefs: Preferences {
         didSet {
-            if !isDemoRun { Saved.store(prefs, "prefs") }
+            if !isDemoRun {
+                Saved.store(prefs, "prefs")
+                if !applyingCloud { CloudSettings.store(prefs, "prefs") }
+            }
             rebuild()
         }
     }
     @Published var scenes: [SkiScene] {
         didSet {
-            if !isDemoRun { Saved.store(scenes, "scenes") }
+            if !isDemoRun {
+                Saved.store(scenes, "scenes")
+                if !applyingCloud { CloudSettings.store(scenes, "scenes") }
+            }
             scheduleWidgetSnapshot()
         }
     }
@@ -103,6 +111,8 @@ final class DeviceHub: ObservableObject {
     private var pollTask: Task<Void, Never>?
     private var widgetTask: Task<Void, Never>?
     private let isDemoRun = ProcessInfo.processInfo.arguments.contains("-demo")
+    /// True while settings from another device are being put in place, so they aren't sent straight back.
+    private var applyingCloud = false
 
     private init() {
         if ProcessInfo.processInfo.arguments.contains("-demo") {
@@ -112,10 +122,43 @@ final class DeviceHub: ObservableObject {
             prefs = demo
             scenes = DemoProvider.scenes
         } else {
-            prefs = Saved.load(Preferences.self, "prefs") ?? Preferences()
-            scenes = Saved.load([SkiScene].self, "scenes") ?? []
+            Keychain.moveToICloud()
+            CloudSettings.synchronize()
+            prefs = CloudSettings.newer(Preferences.self, "prefs") ?? Saved.load(Preferences.self, "prefs") ?? Preferences()
+            scenes = CloudSettings.newer([SkiScene].self, "scenes") ?? Saved.load([SkiScene].self, "scenes") ?? []
         }
         for source in prefs.connected { attach(source) }
+        if !isDemoRun {
+            CloudSettings.watch { [weak self] in self?.applyCloud() }
+            // First run of this version: put this phone's settings in iCloud if iCloud has none yet.
+            if UserDefaults.standard.object(forKey: "changed.prefs") == nil { CloudSettings.store(prefs, "prefs") }
+            if UserDefaults.standard.object(forKey: "changed.scenes") == nil { CloudSettings.store(scenes, "scenes") }
+        }
+    }
+
+    /// Another iPhone or iPad changed names, rooms, icons, favorites, scenes or services.
+    private func applyCloud() {
+        applyingCloud = true
+        defer { applyingCloud = false }
+        if let newScenes = CloudSettings.newer([SkiScene].self, "scenes") { scenes = newScenes }
+        guard let newPrefs = CloudSettings.newer(Preferences.self, "prefs") else { return }
+        let before = Set(prefs.connected)
+        let after = Set(newPrefs.connected)
+        // Services turned off elsewhere: stop using them here. Their sign-ins leave with iCloud Keychain.
+        for source in before.subtracting(after) {
+            providers[source]?.onChange = nil
+            providers[source] = nil
+            raw[source] = nil
+            links[source] = nil
+            failures[source] = nil
+            if source == .homekit { homeKit = nil }
+        }
+        prefs = newPrefs
+        // Services turned on elsewhere: their sign-ins arrive with iCloud Keychain.
+        for source in after.subtracting(before) {
+            attach(source)
+            Task { await refresh(source) }
+        }
     }
 
     // MARK: Services
@@ -275,6 +318,7 @@ final class DeviceHub: ObservableObject {
                 var copy = device
                 if let name = prefs.names[device.id], !name.isEmpty { copy.name = name }
                 if let room = prefs.rooms[device.id] { copy.room = room.isEmpty ? nil : room }
+                copy.customIcon = prefs.icons?[device.id]
                 list.append(copy)
             }
         }
@@ -408,12 +452,14 @@ final class DeviceHub: ObservableObject {
         }
     }
 
-    /// Runs a scene and waits until every device has answered.
-    func runNow(_ scene: SkiScene) async {
+    /// Runs a scene and waits until every device has answered. Returns the names that failed.
+    @discardableResult
+    func runNow(_ scene: SkiScene) async -> [String] {
         runningScene = scene.id.uuidString
         let failed = await runAll(scene.actions)
         runningScene = nil
         report(failed)
+        return failed
     }
 
     func runNow(_ scene: NativeScene) async throws {
@@ -475,6 +521,13 @@ final class DeviceHub: ObservableObject {
     func rename(_ id: String, to name: String) {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         prefs.names[id] = clean.isEmpty ? nil : clean
+    }
+
+    /// nil goes back to the automatic icon.
+    func setIcon(_ id: String, to symbol: String?) {
+        var icons = prefs.icons ?? [:]
+        icons[id] = symbol
+        prefs.icons = icons
     }
 
     func move(_ id: String, to room: String) {

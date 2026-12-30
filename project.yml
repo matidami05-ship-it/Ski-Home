@@ -28,6 +28,7 @@ targets:
         com.apple.developer.homekit: true
         com.apple.security.application-groups:
           - group.com.skistudio.home
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
     info:
       path: SkiHome/Info.plist
       properties:

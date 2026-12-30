@@ -59,21 +59,34 @@ extension DeviceHub {
                 throw WidgetError(message: "Open Ski Home to unlock \(device.name).")
             }
             guard await performNow(command, deviceID: id) else {
-                throw WidgetError(message: "\(device.name) didn't respond.")
+                // Put the switch back to how the device really is.
+                ControlCenter.shared.reloadAllControls()
+                WidgetCenter.shared.reloadAllTimelines()
+                throw WidgetError(message: "\(device.name) didn't respond.", needsApp: inBackground && device.source == .homekit)
             }
 
         case .scene(let id):
             if let scene = scenes.first(where: { $0.id.uuidString == id }) {
                 if devices.isEmpty { await refreshAll() }
-                await runNow(scene)
+                let failed = await runNow(scene)
+                if !failed.isEmpty && inBackground {
+                    throw WidgetError(message: "\(failed.joined(separator: ", ")) didn't respond.", needsApp: true)
+                }
             } else {
                 if !nativeScenes.contains(where: { $0.id == id }) { await refreshAll() }
                 guard let scene = nativeScenes.first(where: { $0.id == id }) else {
                     throw WidgetError(message: "That scene isn't in Ski Home anymore.")
                 }
-                try await runNow(scene)
+                do {
+                    try await runNow(scene)
+                } catch {
+                    throw WidgetError(message: error.localizedDescription, needsApp: inBackground && scene.source == .homekit)
+                }
             }
         }
         writeWidgetSnapshot()
+        ControlCenter.shared.reloadAllControls()
     }
+
+    private var inBackground: Bool { UIApplication.shared.applicationState != .active }
 }

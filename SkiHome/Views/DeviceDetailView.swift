@@ -7,6 +7,7 @@ struct DeviceDetailView: View {
     @Environment(\.horizontalSizeClass) private var width
     @State private var renaming = false
     @State private var movingRoom = false
+    @State private var choosingIcon = false
     @State private var newName = ""
     @State private var newRoom = ""
 
@@ -52,6 +53,10 @@ struct DeviceDetailView: View {
             TextField("Room name", text: $newRoom)
             Button("Save") { hub.move(deviceID, to: newRoom) }
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $choosingIcon) {
+            IconPickerView(deviceID: deviceID)
+                .environmentObject(hub)
         }
         .presentationDragIndicator(.visible)
     }
@@ -117,6 +122,7 @@ struct DeviceDetailView: View {
                 newName = hub.device(deviceID)?.name ?? ""
                 renaming = true
             }
+            Button("Change icon", systemImage: "square.grid.3x3") { choosingIcon = true }
             Menu("Room", systemImage: "square.split.bottomrightquarter") {
                 ForEach(hub.roomNames, id: \.self) { name in
                     Button { hub.move(deviceID, to: name) } label: {

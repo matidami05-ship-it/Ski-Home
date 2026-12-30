@@ -213,6 +213,8 @@ struct Device: Identifiable, Equatable, Sendable {
     var battery: Int?
     var reading: String?
     var alert = false
+    /// An icon picked in Ski Home, used instead of the automatic one.
+    var customIcon: String?
     var waterEmpty = false
 
     init(id: String, source: Source, name: String, kind: Kind, room: String? = nil) {
@@ -322,6 +324,11 @@ struct Device: Identifiable, Equatable, Sendable {
     }
 
     var icon: String {
+        if let customIcon { return customIcon }
+        return automaticIcon
+    }
+
+    var automaticIcon: String {
         let on = isActive
         switch kind {
         case .light: return on ? "lightbulb.fill" : "lightbulb"

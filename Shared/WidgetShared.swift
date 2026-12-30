@@ -193,6 +193,8 @@ enum WidgetAction: Sendable {
 
 struct WidgetError: LocalizedError {
     let message: String
+    /// Apple Home turned the command down because Ski Home was in the background.
+    var needsApp = false
     var errorDescription: String? { message }
 }
 
@@ -208,11 +210,31 @@ enum WidgetBridge {
     }
 }
 
+extension AppIntent {
+    /// Tries the action in the background first. Since iOS 18.4 Apple Home often refuses
+    /// commands from an app that isn't open, so then Ski Home opens for a moment and tries again.
+    @MainActor
+    func runFromWidget(_ action: WidgetAction) async throws {
+        do {
+            try await WidgetBridge.run(action)
+        } catch let error as WidgetError where error.needsApp {
+            if #available(iOS 26.0, *), systemContext.currentMode.canContinueInForeground {
+                try await continueInForeground(nil, alwaysConfirm: false)
+                try await WidgetBridge.run(action)
+            } else {
+                throw error
+            }
+        }
+    }
+}
+
 /// A tap on a widget tile.
 struct ToggleDeviceIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Switch a device"
     static let openAppWhenRun = false
     static let isDiscoverable = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     @Parameter(title: "Device ID") var deviceID: String
     @Parameter(title: "Turn on") var turnOn: Bool
@@ -225,7 +247,7 @@ struct ToggleDeviceIntent: LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        try await WidgetBridge.run(.set(deviceID: deviceID, on: turnOn))
+        try await runFromWidget(.set(deviceID: deviceID, on: turnOn))
         return .result()
     }
 }
@@ -235,6 +257,8 @@ struct SetDeviceIntent: SetValueIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Set a device"
     static let openAppWhenRun = false
     static let isDiscoverable = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     @Parameter(title: "Device ID") var deviceID: String
     @Parameter(title: "On") var value: Bool
@@ -246,7 +270,7 @@ struct SetDeviceIntent: SetValueIntent, LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        try await WidgetBridge.run(.set(deviceID: deviceID, on: value))
+        try await runFromWidget(.set(deviceID: deviceID, on: value))
         return .result()
     }
 }
@@ -255,6 +279,8 @@ struct RunSceneIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Run a scene"
     static let openAppWhenRun = false
     static let isDiscoverable = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     @Parameter(title: "Scene ID") var sceneID: String
 
@@ -265,7 +291,7 @@ struct RunSceneIntent: LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        try await WidgetBridge.run(.scene(sceneID))
+        try await runFromWidget(.scene(sceneID))
         return .result()
     }
 }

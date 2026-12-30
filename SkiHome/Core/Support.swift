@@ -116,20 +116,28 @@ enum HTTP {
 
 // MARK: - Keychain
 
+/// Sign-ins and API keys. They go in iCloud Keychain, so every iPhone and iPad on
+/// the same Apple Account is signed in to the same services.
 enum Keychain {
     private static let service = "com.skistudio.home"
 
     static func set(_ value: String?, for key: String) {
-        let query: [String: Any] = [
+        let match: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: key
+            kSecAttrAccount as String: key,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny
         ]
-        SecItemDelete(query as CFDictionary)
+        SecItemDelete(match as CFDictionary)
         guard let value, let data = value.data(using: .utf8) else { return }
-        var item = query
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+            kSecAttrSynchronizable as String: kCFBooleanTrue as Any,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecValueData as String: data
+        ]
         SecItemAdd(item as CFDictionary, nil)
     }
 
@@ -138,6 +146,7 @@ enum Keychain {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -145,6 +154,33 @@ enum Keychain {
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// Older versions kept sign-ins on this phone only. Move them to iCloud Keychain once.
+    static func moveToICloud() {
+        let flag = "keychain.icloud"
+        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
+            kSecReturnAttributes as String: true,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecSuccess, let items = result as? [[String: Any]] {
+            for item in items {
+                guard let key = item[kSecAttrAccount as String] as? String,
+                      let data = item[kSecValueData as String] as? Data,
+                      let value = String(data: data, encoding: .utf8) else { continue }
+                set(value, for: key)
+            }
+        }
+        if status == errSecSuccess || status == errSecItemNotFound {
+            UserDefaults.standard.set(true, forKey: flag)
+        }
     }
 }
 
@@ -160,4 +196,47 @@ enum Saved {
         guard let data = try? JSONEncoder().encode(value) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
+}
+
+// MARK: - iCloud
+
+/// Keeps settings the same on every iPhone and iPad signed in to the same Apple Account.
+/// Each value is saved with the time it changed, so the newest one wins.
+enum CloudSettings {
+    private static var store: NSUbiquitousKeyValueStore { .default }
+
+    private struct Stamped<T: Codable>: Codable {
+        var changed: Date
+        var value: T
+    }
+
+    static func store<T: Codable>(_ value: T, _ key: String) {
+        let now = Date()
+        UserDefaults.standard.set(now, forKey: "changed." + key)
+        guard let data = try? JSONEncoder().encode(Stamped(changed: now, value: value)) else { return }
+        store.set(data, forKey: key)
+    }
+
+    /// The iCloud copy, but only if it's newer than what this phone has.
+    static func newer<T: Codable>(_ type: T.Type, _ key: String) -> T? {
+        guard let data = store.data(forKey: key),
+              let stamped = try? JSONDecoder().decode(Stamped<T>.self, from: data) else { return nil }
+        let local = UserDefaults.standard.object(forKey: "changed." + key) as? Date ?? .distantPast
+        guard stamped.changed > local else { return nil }
+        UserDefaults.standard.set(stamped.changed, forKey: "changed." + key)
+        return stamped.value
+    }
+
+    /// Calls back when another device changes something.
+    static func watch(_ changed: @escaping @MainActor () -> Void) {
+        NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: store, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { changed() }
+        }
+        store.synchronize()
+    }
+
+    static func synchronize() { store.synchronize() }
 }
