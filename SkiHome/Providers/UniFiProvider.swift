@@ -95,7 +95,7 @@ final class UniFiClient: NSObject {
 
     // MARK: Requests
 
-    private func data(_ method: String = "GET", _ path: String, query: [URLQueryItem] = [], body: Data? = nil, apiKey: Bool) async throws -> Data {
+    private func data(_ path: String, method: String = "GET", query: [URLQueryItem] = [], body: Data? = nil, apiKey: Bool) async throws -> Data {
         guard var parts = URLComponents(string: try host + path) else { throw AppError("That UniFi address doesn't look right.") }
         if !query.isEmpty { parts.queryItems = query }
         guard let url = parts.url else { throw AppError("That UniFi address doesn't look right.") }
@@ -157,7 +157,7 @@ final class UniFiClient: NSObject {
         csrf = nil
         session.configuration.httpCookieStorage?.removeCookies(since: .distantPast)
         do {
-            _ = try await data("POST", "/api/auth/login", body: HTTP.body(["username": user, "password": pass, "rememberMe": true]), apiKey: false)
+            _ = try await data("/api/auth/login", method: "POST", body: HTTP.body(["username": user, "password": pass, "rememberMe": true]), apiKey: false)
         } catch is UnauthorizedError {
             throw AppError("UniFi says the local username or password is wrong. Use a local account, not your UI.com login.")
         }
@@ -180,7 +180,7 @@ final class UniFiClient: NSObject {
         let path = "/proxy/protect/integration/v1/cameras/\(cameraID)/rtsps-stream"
         var found = JSON(data: (try? await data(path, apiKey: true)) ?? Data())
         if found["high"].string == nil {
-            found = JSON(data: try await data("POST", path, body: HTTP.body(["qualities": ["high"]]), apiKey: true))
+            found = JSON(data: try await data(path, method: "POST", body: HTTP.body(["qualities": ["high"]]), apiKey: true))
         }
         guard let text = found["high"].string ?? found["medium"].string ?? found["low"].string, let url = URL(string: text) else {
             throw AppError("UniFi didn't give a live stream for this camera.")
